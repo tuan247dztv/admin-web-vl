@@ -34,6 +34,7 @@ function normal(q,i){
 }
 function errors(q){
   const list=[];
+  if(!q.figure&&/^(Đọc đề trong hình và chọn phương án đúng\.|Đọc câu \d+ trong hình và điền kết quả\.)$/.test(q.question))list.push('Thiếu ảnh đề gốc');
   if(!q.question.trim())list.push('Thiếu nội dung');
   if(!clean(q.number))list.push('Thiếu số câu');
   if(q.type==='mcq'){
@@ -50,7 +51,11 @@ function errors(q){
 }
 const kind=h=>/trả lời ngắn/i.test(h)?'short':/nhiều (lựa chọn|phương án)/i.test(h)?'mcq':/đúng\s*[/–-]?\s*sai|đúng hay sai|phần\s+(ii|2)\b/i.test(h)?'tf':/trả lời ngắn|phần\s+(iii|3)\b/i.test(h)?'short':'mcq';
 function parse(raw){
-  const text=clean(raw).normalize('NFC').replace(/\r\n?/g,'\n').replace(/\u00a0/g,' ').replace(/[\u200b\ufeff]/g,'');
+  const text=clean(raw).normalize('NFC').replace(/\r\n?/g,'\n').replace(/\u00a0/g,' ').replace(/[\u200b\ufeff]/g,'')
+    .replace(/^([ \t]*)ph[aàầâẩậ]n(?=\s+(?:IV|III|II|I|[1-4])\b)/gim,'$1PHẦN')
+    .replace(/(^|\s)[–-]?([ΑΒСАВΕЕ])(?=[.:)])/gm,(_,space,c)=>space+({'Α':'A','Β':'B','С':'C','А':'A','В':'B','Ε':'E','Е':'E'})[c])
+    .replace(/(^|\t)[–-]([A-F][.)])/gm,'$1$2')
+    .replace(/^.*\t.*$/gm,row=>/(?:^|\t)[A-D][.)]/.test(row)?row.replace(/(^|\t)([A-D])(?=[ \t]+[^ \t])/g,'$1$2.'):row);
   const qs=[],keys=new Map(),ordered=[],conflicts=new Set();
   let current,section='',mode='mcq',keyMode=false,answerSection='',nums=[],pending='',explain=false;
   function put(n,v){
@@ -71,25 +76,38 @@ function parse(raw){
     const q=current;current=null;
     const raw=q.lines.join('\n').trim();
     const lines=raw.replace(/\$[^$\n]+\$/g,x=>'~'.repeat(x.length));
-    let opts=[...lines.matchAll(/(?<!\S)((?:[*✓]\s*)?)([A-Fa-f])[ \t]*[.)：:][ \t]*(?=\S|\n)/g)];
-    // Ignore sentence endings such as “2 A.” inside a physics question.
-    const first=opts.findIndex(m=>m[2].toLowerCase()==='a');
-    if(first<0)opts=[];else{
-      opts=opts.slice(first);
-      const chosen=[];
-      for(const m of opts){
-        const j=m[2].toUpperCase().charCodeAt(0)-65;
-        if(j===chosen.length)chosen.push(m);
-        else if(j===0&&chosen.length===1&&/(?:^|\n)[ \t]*$/.test(lines.slice(0,m.index)))chosen[0]=m;
-        else if(j>chosen.length)break;
+    // Keep labels even when a column is missing or the source is in A,C,B,D order.
+    // Do not treat units at the end of a sentence (e.g. "2 A.") as choices.
+    const candidates=[...lines.matchAll(/(?<!\S)((?:[*✓]\s*)?)([A-Fa-f])[ \t]*[.)：:][ \t]*/g)]
+      .filter(m=>!/(?:(?:\d|[µmk])\s+)$/.test(lines.slice(0,m.index))||
+        /[\n\t][ ]*$/.test(lines.slice(0,m.index))||m[2]!=='A'||m[1]);
+    const strong=m=>/(?:^|[\n\t])[ ]*$/.test(lines.slice(0,m.index));
+    let first=candidates.findIndex(m=>/^a$/i.test(m[2]));
+    if(first<0&&candidates.length>=2&&strong(candidates[0]))first=0;
+    let opts=[],duplicate=false;
+    const slots=new Set();
+    if(first>=0)for(const m of candidates.slice(first)){
+      const k=m[2].toUpperCase();
+      if(slots.has(k)){
+        if(strong(m)&&k==='A'&&opts.length===1)opts[0]=m;
+        else if(strong(m))duplicate=true;
+        continue;
       }
-      if(chosen.length>=2)opts=chosen;
+      if(opts.length&&m[2]!==k&&opts[0][2]===opts[0][2].toUpperCase())continue;
+      if(k>'D'&&!slots.has('D'))continue;
+      opts.push(m);slots.add(k);
     }
     const looksTf=opts.length&&opts.every(m=>m[2]===m[2].toLowerCase())&&!/^[A-F]$/i.test(q.key);
     let type=q.mode==='short'?'short':(q.mode==='tf'||looksTf)?'tf':opts.length?'mcq':q.key&&!/^[A-F]$/i.test(q.key)?'short':q.mode;
     if(type==='short')opts=[];
-    const parts=opts.map((m,i)=>raw.slice(m.index+m[0].length,opts[i+1]?.index??lines.length).trim());
-    const marks=opts.map((m,i)=>m[1].trim()||/[*✓]$/.test(parts[i])?i:-1).filter(x=>x!==-1);
+    const parts=[],marks=[];
+    opts.forEach((m,i)=>{
+      const slot=m[2].toUpperCase().charCodeAt(0)-65;
+      while(parts.length<=slot)parts.push('');
+      parts[slot]=raw.slice(m.index+m[0].length,opts[i+1]?.index??lines.length).trim();
+      if(m[1].trim()||/[*✓]$/.test(parts[slot]))marks.push(slot);
+    });
+    if(parts.length>0&&parts.length<4&&/trắc nghiệm (?:nhiều|đúng)/i.test(q.section))while(parts.length<4)parts.push('');
     const body=raw.slice(0,opts[0]?.index??lines.length).trim();
     const base={number:q.number,section:q.section,type,question:body,explanation:q.explanation.trim(),key:q.key};
     if(type==='mcq'){
@@ -108,17 +126,25 @@ function parse(raw){
         base.statements=base.statements.map(p=>p.replace(/^\[Đúng\]\s*/i,''));
       }else if(!base.key)base.answers=parts.map(p=>truth(p.match(/[\[(](đúng|sai|đ|s)[\])]$/i)?.[1]));
     }
-    if(opts.some((m,i)=>m[2].toUpperCase()!=='ABCDEF'[i]))base.warning='Thứ tự phương án chưa rõ';
-    if(/\[HÌNH\]|theo hình|hình (vẽ|bên|dưới)|đồ thị (sau|bên)/i.test(lines))base.warning='Đối chiếu hình với bản gốc';
+    if(duplicate)base.warning='Có nhãn phương án bị lặp. Đối chiếu bản gốc.';
+    if(/\[HÌNH\]|theo hình|hình (vẽ|bên|dưới)|đồ thị (sau|bên)|hình\s*\d.*hình\s*\d/i.test(lines))base.warning='Đối chiếu hình với bản gốc';
     qs.push(base);
   }
-  for(let line of text.split('\n')){
+  const sourceLines=text.split('\n').map(x=>x.trim()).filter(Boolean);
+  for(const [lineIndex,original] of sourceLines.entries()){
+    let line=original;
     line=line.trim(); if(!line)continue;
+    if(/^(?:.\s+)?phát\s+bi[ểề]u\s+đúng\s+sai\s*$/i.test(line))continue;
+    if(!keyMode&&mode==='short'&&/^đáp án\s*[:：]?\s*[_□.… ]*$/i.test(line)&&current){
+      // Blank answer boxes in the question sheet are not a key table.
+      const tail=sourceLines[lineIndex+1];
+      if(!tail||/^(?:câu\s*\d+\s*[:.)]|[-–— ]*hết)/i.test(tail))continue;
+    }
     const head=line.match(/^phần\s+(IV|III|II|I|[1-4])\b/i);
     if(head){
       finish();const part=head[1].toUpperCase();
       if(keyMode){answerSection=part;nums=[]}
-      else{mode=kind(line);section=line;pending=part}
+      else{mode=kind(line);section=line.split(/\s+Thí sinh\s/i)[0].trim();pending=part}
       continue;
     }
     if(/^(?:bảng\s+|hướng dẫn\s+)?(?:đáp án|đáp số)(?:\s+(?:chi tiết|tham khảo|và hướng dẫn.*|mã đề.*))?\s*[:.]?\s*$/i.test(line)||/^(?:bảng\s+)?đáp án\s*[:\-]?\s*(?:câu\s*)?1\s*[-.:)]?\s*[a-fđs]/i.test(line)||/^câu\s+1\s+2(?:\s+3|\s*$)/i.test(line)){

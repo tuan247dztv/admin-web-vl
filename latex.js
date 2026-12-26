@@ -32,6 +32,7 @@ function serialize(qs,images=new Map()){
     section=q.section;
     if(q.repair&&!q.repair.edited){lines.push(q.repair.raw);return lines.join('\n')}
     lines.push('\\begin{ex}['+String(q.number||i+1).replace(/[\r\n\[\]{}\\%]/g,'')+']');
+    if(Number.isInteger(q.page)&&q.page>0)lines.push('% Trang PDF '+q.page+(q.box?' '+q.box[1].toFixed(4):''));
     if(q.warning)lines.push('%! '+q.warning.replace(/\s+/g,' '));
     lines.push(encode(q.question));
     if(q.figure){
@@ -92,6 +93,9 @@ function parse(source,images=new Map()){
    if(!found)fail('Thiếu \\choice, \\choiceTF hoặc \\shortans');
    const raw=text.slice(pos,found.index).replace(/(?<!\\)%[^\n]*/g,'').trim();pos=found.index;
    const q={number,section,question:decode(raw),warning};
+   const pg=text.slice(begin,found.index).match(/^% Trang PDF (\d+)(?: (0\.\d+))?$/m);
+   if(pg)q.page=Number(pg[1]);
+   if(pg?.[2])q.box=[0,Number(pg[2]),1,1];
    if(take('\\hinh')){
       const image=images.get(group());if(image)q.figure=image;else q.warning='Thiếu hình, hãy đính kèm lại';
    }
@@ -233,13 +237,13 @@ function parseDraft(source,images=new Map()){
 
 function preview(q,i){
  const r=s=>TexView.render(s);
- const details=q.type==='short'?'<p>Đáp án <b>'+r(q.answer||'…')+'</b> '+r(q.unit)+'</p>':
+ const details=q.type==='short'?'<p class="auKey">Đáp án <b>'+r(q.answer||'…')+'</b> '+r(q.unit)+'</p>':
  (q.options||q.statements).map((s,j)=>{
    const tf=q.type==='tf',right=tf?q.answers[j]:q.correct===j;
    return '<div class="tx-item '+(right?'tx-right':'')+'"><b>'+String.fromCharCode((tf?97:65)+j)+(tf?')':'.')+'</b><div>'+r(s)+'</div><strong>'+(tf?(right==null?'?':right?'Đúng':'Sai'):right?'✓':'')+'</strong></div>';
  }).join('');
  const issues=ExamReader.errors(q);
- return `<article data-q="${i}"><small>${r(q.section||({tf:'Đúng / Sai',mcq:'Trắc nghiệm',short:'Trả lời ngắn'})[q.type])}</small><p><b>Câu ${TexView.esc(q.number)}.</b> ${r(q.question)}</p>${q.figure?'<img alt="Hình câu hỏi" src="'+q.figure+'">':''}${details}${q.explanation?'<p><b>Lời giải</b> '+r(q.explanation)+'</p>':''}${issues.length?'<p class="bad">'+TexView.esc(issues.join(' · '))+'</p>':''}</article>`;
+ return `<article data-q="${i}"><small>${r(q.section||({tf:'Đúng / Sai',mcq:'Trắc nghiệm',short:'Trả lời ngắn'})[q.type])}</small><p><b>Câu ${TexView.esc(q.number)}.</b> ${r(q.question)}</p>${q.figure?'<img alt="Hình câu hỏi" src="'+q.figure+'">':''}${details}${q.explanation?'<p class="auSolution"><b>Lời giải</b> '+r(q.explanation)+'</p>':''}${issues.length?'<p class="bad">'+TexView.esc(issues.join(' · '))+'</p>':''}</article>`;
 }
 return {serialize,parse,parseDraft,convert,transform,encode,body,preview};
 })();

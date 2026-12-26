@@ -14,7 +14,25 @@
 #editQuestion{scroll-margin-top:18px}
 #issue.bad,#reviewStatus.bad,#readStatus.bad,#txStatus.bad,#summary.bad{color:var(--error)}
 #questionList button[aria-pressed=true].flag{background:color-mix(in srgb,#ffce63 21%,var(--paper));border-color:#da9638;color:var(--text)}
-</style></head><body class="light-theme"><div id="adminLoginScreen">
+#keySheet{border:1px solid var(--line);border-radius:14px;padding:12px 16px;background:var(--paper);margin-bottom:14px}
+#keySheet summary{font:800 .94rem var(--font);color:var(--link)}
+#keySheet p,#keySheet label{font-size:.82rem;color:var(--muted)}
+#keySheet label b{color:var(--text)}
+#keyMsg,#keyResult{font-size:.83rem;margin-left:8px;color:var(--green)}
+#keyMsg.bad{color:var(--error)}
+.keyFields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(235px,100%),1fr));gap:16px;margin:12px 0}
+#keySheet textarea{display:block;width:100%;margin:6px 0;font:600 .93rem/1.6 var(--mono)}
+#questionList button.needsKey b{color:var(--link);border:1px solid var(--line);border-radius:50%;min-width:1.35em}
+#sourceView .pageCrop{position:relative;line-height:0}
+#sourceView .pageCrop img{display:block}
+#sourceView .pageCrop.drawing,#sourceView .pageCrop.drawing img{cursor:crosshair;touch-action:none;user-select:none}
+.pageCrop span{position:absolute;pointer-events:none;border:2px solid #5e3ce5;background:#7855ff30}
+#sourceView>.pg+button{width:100%;margin:8px 0;color:var(--link);position:sticky;top:0;z-index:2;background:var(--paper)}
+#editQuestion .crop{max-width:100%;object-fit:contain;cursor:zoom-in}
+#issue.keyOnly,#summary.keyOnly{color:var(--link)}
+
+</style><link rel="stylesheet" href="author.css?v=26.3">
+</head><body class="light-theme"><div id="adminLoginScreen">
  <main class="gate">
   <div class="brand"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 58 58" aria-hidden="true">
      <g transform="rotate(-10 29 29)" stroke="#191833" stroke-width="2.8"><rect x="6" y="6" width="46" height="46" rx="14" fill="#191833"/><rect x="4" y="3" width="46" height="46" rx="14" fill="#ffda4a"/>
@@ -162,7 +180,7 @@
   <path d="M8 16H3v5" />
 </svg>
 <span>Đồng bộ</span></button>
-   <button class="primary" onclick="switchTab('scan')"><svg
+   <button class="primary" id="composeNow"><svg
   class="ico" aria-hidden="true"
   xmlns="http://www.w3.org/2000/svg"
   width="24"
@@ -259,7 +277,7 @@
   <path d="M7 21H5a2 2 0 0 1-2-2v-2" />
   <path d="M7 12h10" />
 </svg>
- Chuyển đề</button>
+ Soạn &amp; chuyển đề</button>
   <button data-tab="exambank" class="nav-tab"><svg
   class="ico" aria-hidden="true"
   xmlns="http://www.w3.org/2000/svg"
@@ -369,8 +387,8 @@
   <path d="M7 16h6" />
 </svg>
  PDF · Word · LaTeX</p>
-<h1>Từ đề gốc đến <em>quiz.</em></h1>
-<p>Chuyển đề sang LaTeX, chỉnh công thức và lưu thành quiz.</p></div>
+<h1>Soạn đề <em>LaTeX</em></h1>
+<p>Soạn trực tiếp hoặc nhập tệp, rà soát đáp án rồi lưu và giao bài.</p></div>
 <ol class="steps"><li class="now"><b>1</b> Tệp gốc</li><li><b>2</b> LaTeX</li><li><button class="link" type="button" id="stepReview" disabled><b>3</b> Rà soát</button></li><li><b>4</b> Kho đề</li></ol>
 </div>
 <div id="sourcePanel" class="sheet">
@@ -461,14 +479,15 @@
    <p class="tx-info">Tệp được xử lý trên máy. PDF cần có lớp chữ. Với Word, hãy lưu dưới dạng .docx.</p>
    <button class="primary wide" id="scanRun">Chuyển sang LaTeX <span aria-hidden="true">→</span></button>
    <button id="stopRead" hidden>Hủy chuyển đổi</button>
-   <button id="writeNew">+ Soạn đề mới từ đầu</button>
+   <button id="writeNew">+ Soạn đề mới bằng LaTeX</button>
    <p class="feedback" id="readStatus" role="status"></p>
  </div>
 </div>
 <div id="txPanel" hidden>
  <div class="tx-actions">
-   <button id="txBack">← Đổi tệp</button>
+   <button id="txBack">← Nhập đề</button>
    <input id="txTitle" aria-label="Tên đề khi biên tập" placeholder="Tên đề kiểm tra">
+   <select id="txGrade" aria-label="Khối lớp của đề"><option value="">Chọn lớp</option><option>Lớp 6</option><option>Lớp 7</option><option>Lớp 8</option><option>Lớp 9</option><option>Lớp 10</option><option>Lớp 11</option><option>Lớp 12</option></select>
    <button id="txDownload">Tải .tex</button>
    <button class="primary" id="txApply">Rà soát quiz →</button>
  </div>
@@ -476,20 +495,29 @@
  <div class="tx-layout sheet">
    <div class="tx-left">
     <div class="tx-head"><h2><span class="tx-symbol">T<sub>E</sub>X</span> Mã LaTeX</h2><small id="txLine"></small></div>
+    <div class="auTools">
+      <button data-author="formula"><b>Σ</b> Công thức</button>
+      <button data-author="field"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="2"/><ellipse cx="12" cy="12" rx="10" ry="5" transform="rotate(-40 12 12)"/><ellipse cx="12" cy="12" rx="10" ry="5" transform="rotate(40 12 12)"/></svg>Đường sức</button>
+      <button data-author="tikz">△ Hình TikZ</button></div>
     <div class="tx-tools">
       <select id="txInsert" aria-label="Chèn câu hoặc đề mục"><option value="">+ Chèn câu</option><option value="mcq">Trắc nghiệm</option><option value="tf">Đúng / Sai</option><option value="short">Trả lời ngắn</option><option value="part">Tiêu đề phần</option></select>
       <button data-frag="frac" title="Phân số" aria-label="Phân số">a⁄b</button>
       <button data-frag="sqrt" title="Căn bậc hai" aria-label="Căn bậc hai">√x</button>
       <button data-frag="power" title="Số mũ" aria-label="Số mũ">x²</button>
       <button data-frag="sub" title="Chỉ số dưới" aria-label="Chỉ số dưới">x₁</button>
-      <button data-frag="vec" title="Vectơ" aria-label="Vectơ">F⃗</button>
+      <button data-frag="vec" title="Vectơ" aria-label="Vectơ"><span id="vecGlyph"></span></button>
       <button data-frag="correct" title="Đặt trước nội dung phương án đúng">\True</button>
     </div>
     <textarea id="txCode" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Mã nguồn LaTeX"></textarea>
     <div id="txStatus" role="status"></div>
+    <div class="auExamples"><button id="txSample" class="link">Dùng đề mẫu 3 phần</button><button id="txNew" class="link">+ Đề mới</button></div>
    </div>
    <div class="tx-right">
     <div class="tx-head"><h2>Xem trước</h2><div class="modes"><button id="txShow" aria-pressed="true">Bản đề</button><button id="txCompare" aria-pressed="false">Bản gốc</button></div></div>
+    <div class="auSwitch">
+     <label><input id="txAnswers" type="checkbox" checked> Đáp án</label>
+     <label><input id="txSolutions" type="checkbox" checked> Lời giải</label>
+     <button id="txTry" type="button">▷ Làm thử</button></div>
     <div id="txPreview" tabindex="0"></div>
     <div id="txOriginal" hidden><button id="txFixRaw" class="link" hidden>Sửa văn bản trích xuất</button><div id="txPages"><button id="txPrev">‹ Trước</button><small id="txPg"></small><button id="txNext">Sau ›</button></div><div id="txText"></div></div>
    </div>
@@ -533,10 +561,24 @@
 </svg>
  Thêm câu</button></div>
  <div id="summary" role="status"></div>
+ <details id="keySheet">
+  <summary>Nhập nhanh đáp án <span id="keyResult" role="status"></span></summary>
+  <p>Nhập theo thứ tự từng dạng câu trong đề, kể cả câu đang ẩn do bộ lọc. Dấu ? giữ nguyên đáp án hiện tại.</p>
+  <div class="keyFields">
+   <label><b></b><textarea id="key_mcq" rows="3" spellcheck="false"></textarea>Ví dụ A C B D</label>
+   <label><b></b><textarea id="key_tf" rows="3" spellcheck="false"></textarea>Mỗi câu một nhóm, ví dụ ĐSSĐ SĐSĐ</label>
+   <label><b></b><textarea id="key_short" rows="3" spellcheck="false"></textarea>Mỗi dòng một kết quả, giữ dấu phẩy thập phân.</label>
+  </div>
+  <button id="applyKeys" type="button">Áp dụng đáp án</button> <span id="keyMsg" role="alert"></span>
+ </details>
+
  <div id="reviewIssues" class="repairBar" hidden><span id="issueLabel" role="status"></span><button type="button" id="jumpIssue">Câu cần sửa tiếp theo →</button></div>
  <div class="reviewCols">
-  <aside class="listPane sheet"><select id="scanFilter" aria-label="Lọc câu hỏi"><option value="all">Tất cả câu</option><option value="needs">Cần kiểm tra</option><option value="mcq">Chọn đáp án</option><option value="tf">Đúng / Sai</option><option value="short">Trả lời ngắn</option></select><div id="questionList"></div></aside>
-  <div class="sheet editorPane"><div id="editQuestion"></div><details id="questionProof" open><summary>Xem trước câu hỏi</summary><div id="proof"></div></details><div class="stepBar"><button id="prevQuestion"><svg
+  <aside class="listPane sheet"><select id="scanFilter" aria-label="Lọc câu hỏi"><option value="all">Tất cả câu</option><option value="needs">Cần kiểm tra</option><option value="key">Thiếu đáp án</option><option value="content">Kiểm tra nội dung</option><option value="mcq">Chọn đáp án</option><option value="tf">Đúng / Sai</option><option value="short">Trả lời ngắn</option></select><div id="questionList"></div></aside>
+  <div class="sheet editorPane"><div class="auTools">
+      <button data-author="formula"><b>Σ</b> Công thức</button>
+      <button data-author="field"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="2"/><ellipse cx="12" cy="12" rx="10" ry="5" transform="rotate(-40 12 12)"/><ellipse cx="12" cy="12" rx="10" ry="5" transform="rotate(40 12 12)"/></svg>Đường sức</button>
+      <button data-author="tikz">△ Hình TikZ</button></div><div id="editQuestion"></div><details id="questionProof" open><summary>Xem trước câu hỏi</summary><div id="proof"></div></details><div class="stepBar"><button id="prevQuestion"><svg
   class="ico" aria-hidden="true"
   xmlns="http://www.w3.org/2000/svg"
   width="24"
@@ -582,7 +624,7 @@
 </svg>
  Đề gốc</h3><div id="sourceView"></div></aside>
  </div>
- <div class="savebar"><label><input type="checkbox" id="checkedExam"> Tôi đã đối chiếu số câu, hình và đáp án với bản gốc.</label><button id="saveBank" class="primary"><svg
+ <div class="savebar"><label><input type="checkbox" id="checkedExam"> Tôi đã kiểm tra nội dung, hình và đáp án.</label><button id="saveBank"><svg
   class="ico" aria-hidden="true"
   xmlns="http://www.w3.org/2000/svg"
   width="24"
@@ -598,7 +640,7 @@
   <path d="M9 13h6" />
   <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
 </svg>
- Lưu vào kho đề</button></div>
+ Lưu vào kho đề</button><button id="saveAndPush" class="primary">Lưu &amp; giao bài →</button></div>
  <div id="reviewStatus" class="feedback" role="status"></div>
 </div>
 <div id="donePanel" class="sheet" hidden><span class="stamp"><svg
@@ -1032,7 +1074,7 @@
     <!-- TAB 3: GRADE PHOTO HOMEWORK -->
     <!-- TAB 3B: KHO ĐỀ CỦA GIÁO VIÊN -->
     <section id="tab-exambank" class="hidden space-y-5">
-<div class="toolbar"><h1>Kho <em>đề</em></h1><div><button onclick="switchTab('scan')" class="primary"><svg
+<div class="toolbar"><h1>Kho <em>đề</em></h1><div><button id="bankCompose" class="primary">+ Soạn LaTeX</button><button id="bankImport"><svg
   class="ico" aria-hidden="true"
   xmlns="http://www.w3.org/2000/svg"
   width="24"
@@ -1370,7 +1412,7 @@
             </div>
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="flex flex-wrap gap-2">
-                <button type="button" id="tryPaper">Làm thử</button><button type="button" id="ebPrintNoAnsBtn" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold">In đề</button>
+                <button type="button" id="editBankTex">Sửa LaTeX</button><button type="button" id="tryPaper">Làm thử</button><button type="button" id="ebPrintNoAnsBtn" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold">In đề</button>
                 <button type="button" id="ebPrintAnsBtn" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-300 text-xs font-bold">In + Đáp án</button>
               </div>
               <button type="button" id="ebPushNowBtn" class="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-sky-500 text-slate-950 font-extrabold text-xs shadow">
@@ -1442,14 +1484,64 @@
     <img id="lightboxImg" src="" alt="Bài làm học sinh" class="max-w-full max-h-[82vh] rounded-2xl border border-slate-700 object-contain" />
   </div>
 
+<dialog id="authorDialog" aria-labelledby="authorTitle">
+ <div class="auBox">
+  <header class="auBar">
+   <h2 id="authorTitle"><span>∑</span> Công cụ LaTeX</h2>
+   <div class="modes" role="group" aria-label="Công cụ">
+    <button data-tool="formula">Công thức</button><button data-tool="field">Đường sức</button><button data-tool="tikz">Hình TikZ</button>
+   </div>
+   <button id="auClose" aria-label="Đóng">✕</button>
+  </header>
+  <div id="auFormula">
+   <div class="auFilter">
+    <select id="auGrade" aria-label="Lọc theo lớp"><option value="">Tất cả các lớp</option></select>
+    <input type="search" id="auSearch" placeholder="Tìm theo tên, chủ đề hoặc ký hiệu…" aria-label="Tìm công thức">
+    <span id="auTotal" role="status"></span>
+   </div>
+   <div id="auResults"></div>
+   <div class="auFilter auSelection">
+    <label><input type="checkbox" id="auNames"> Kèm tên công thức</label>
+    <button id="auClear" class="link">Bỏ chọn</button>
+    <button id="auCopy">Chép mã</button>
+   </div>
+  </div>
+  <div id="auDraw" hidden>
+   <div id="auArt"></div>
+   <div class="auControls">
+    <div id="auField">
+     <h3>Điện trường và từ trường</h3>
+     <label>Mô hình<select id="auModel"></select></label>
+     <label>Số đường sức <output id="auCount"></output><input type="range" id="auLines" min="4" max="28" step="2" value="12"></label>
+     <label><input type="checkbox" id="auArrows" checked> Mũi tên chỉ chiều</label>
+     <p id="auNote"></p>
+    </div>
+    <div id="auTikz" hidden>
+     <h3>Hình học TikZ cơ bản</h3>
+     <div class="modes"><button id="auTriangle">Trung tuyến</button><button id="auRect">Hình chữ nhật</button></div>
+     <textarea id="auCode" spellcheck="false" rows="9" maxlength="8000" aria-label="Mã TikZ"></textarea>
+     <p>Dùng \coordinate, \draw, đoạn thẳng, điểm chia đoạn và cycle. Hình được đính kèm dưới dạng ảnh.</p>
+    </div>
+   </div>
+  </div>
+  <div class="auBar auBottom">
+   <div><b id="auTarget"></b><p id="auMessage" role="status"></p></div>
+   <button id="auInsert" class="primary">Chèn vào đề</button>
+  </div>
+ </div>
+</dialog>
+
 <script src="chart.js"></script>
 <script src="jszip.js"></script>
 <script src="vl-math.js?v=25"></script>
-<script src="latex.js?v=25.1"></script>
+<script src="latex.js?v=26.3"></script>
 <script src="paper.js?v=25"></script>
-<script src="reader.js?v=25.1"></script>
-<script src="source.js?v=25"></script>
+<script src="reader.js?v=25.2"></script>
+<script src="source.js?v=25.2"></script>
 <script src="admin.js?v=25"></script>
-<script src="studio.js?v=25.1"></script>
+<script src="data-formulas.js?v=26.3"></script>
+<script src="notebook-figures.js?v=26.3"></script>
+<script src="author-tools.js?v=26.3"></script>
+<script src="studio.js?v=26.3"></script>
 <script src="atom.js"></script>
 </body></html>

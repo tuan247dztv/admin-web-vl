@@ -44,6 +44,7 @@ function errors(q){
     if(q.statements.some((_,i)=>typeof q.answers[i]!=='boolean'))list.push('Thiếu đáp án Đ/S');
   }else if(!q.answer.trim())list.push('Thiếu đáp án ngắn');
   if(q.warning)list.push(q.warning);
+  if(root.TexView)list.push(...root.TexView.check(q));
   return list;
 }
 const kind=h=>/trả lời ngắn/i.test(h)?'short':/nhiều (lựa chọn|phương án)/i.test(h)?'mcq':/đúng\s*[/–-]?\s*sai|đúng hay sai|phần\s+(ii|2)\b/i.test(h)?'tf':/trả lời ngắn|phần\s+(iii|3)\b/i.test(h)?'short':'mcq';
@@ -67,16 +68,32 @@ function parse(raw){
   function finish(){
     if(!current)return;
     const q=current;current=null;
-    const lines=q.lines.join('\n').trim();
-    const opts=[...lines.matchAll(/(?:^|\s)([*✓]?\s*)([A-Fa-f])\s*[.)：:]\s*(?=\S)/g)];
-    const looksTf=opts.length&&opts.every(m=>m[2]===m[2].toLowerCase());
-    let type=(q.mode==='tf'||looksTf)?'tf':opts.length?'mcq':q.mode;
-    const parts=opts.map((m,i)=>lines.slice(m.index+m[0].length,opts[i+1]?.index??lines.length).trim());
+    const raw=q.lines.join('\n').trim();
+    const lines=raw.replace(/\$[^$\n]+\$/g,x=>'~'.repeat(x.length));
+    let opts=[...lines.matchAll(/(?<!\S)((?:[*✓]\s*)?)([A-Fa-f])[ \t]*[.)：:][ \t]*(?=\S|\n)/g)];
+    // Ignore sentence endings such as “2 A.” inside a physics question.
+    const first=opts.findIndex(m=>m[2].toLowerCase()==='a');
+    if(first<0)opts=[];else{
+      opts=opts.slice(first);
+      const chosen=[];
+      for(const m of opts){
+        const j=m[2].toUpperCase().charCodeAt(0)-65;
+        if(j===chosen.length)chosen.push(m);
+        else if(j===0&&chosen.length===1&&/(?:^|\n)[ \t]*$/.test(lines.slice(0,m.index)))chosen[0]=m;
+        else if(j>chosen.length)break;
+      }
+      if(chosen.length>=2)opts=chosen;
+    }
+    const looksTf=opts.length&&opts.every(m=>m[2]===m[2].toLowerCase())&&!/^[A-F]$/i.test(q.key);
+    let type=q.mode==='short'?'short':(q.mode==='tf'||looksTf)?'tf':opts.length?'mcq':q.key&&!/^[A-F]$/i.test(q.key)?'short':q.mode;
+    if(type==='short')opts=[];
+    const parts=opts.map((m,i)=>raw.slice(m.index+m[0].length,opts[i+1]?.index??lines.length).trim());
     const marks=opts.map((m,i)=>m[1].trim()||/[*✓]$/.test(parts[i])?i:-1).filter(x=>x!==-1);
-    const body=lines.slice(0,opts[0]?.index??lines.length).trim();
+    const body=raw.slice(0,opts[0]?.index??lines.length).trim();
     const base={number:q.number,section:q.section,type,question:body,explanation:q.explanation.trim(),key:q.key};
     if(type==='mcq'){
-      base.options=parts.map(p=>p.replace(/\s*[*✓]$/,''));
+      parts.forEach((p,i)=>{if(/^\[Đúng\]/i.test(p)&&!marks.includes(i))marks.push(i)});
+      base.options=parts.map(p=>p.replace(/^\[Đúng\]\s*/i,'').replace(/\s*[*✓]$/,''));
       if(marks.length===1){
         const marked='ABCDEF'[marks[0]];
         if(base.key&&base.key.toUpperCase()!==marked)base.warning='Dấu chọn khác đáp án';
@@ -85,7 +102,10 @@ function parse(raw){
     }
     if(type==='tf'){
       base.statements=parts.map(p=>p.replace(/\s*[\[(](đúng|sai|đ|s)[\])]$/i,''));
-      if(!base.key)base.answers=parts.map(p=>truth(p.match(/[\[(](đúng|sai|đ|s)[\])]$/i)?.[1]));
+      if(!base.key&&parts.some(p=>/^\[Đúng\]/i.test(p))){
+        base.answers=parts.map(p=>/^\[Đúng\]/i.test(p)?true:null);
+        base.statements=base.statements.map(p=>p.replace(/^\[Đúng\]\s*/i,''));
+      }else if(!base.key)base.answers=parts.map(p=>truth(p.match(/[\[(](đúng|sai|đ|s)[\])]$/i)?.[1]));
     }
     if(opts.some((m,i)=>m[2].toUpperCase()!=='ABCDEF'[i]))base.warning='Thứ tự phương án chưa rõ';
     if(/\[HÌNH\]|theo hình|hình (vẽ|bên|dưới)|đồ thị (sau|bên)/i.test(lines))base.warning='Đối chiếu hình với bản gốc';
@@ -104,6 +124,11 @@ function parse(raw){
       finish();keyMode=true;line=line.replace(/^(?:bảng\s+)?đáp án\s*[:\-]?\s*/i,'');if(line)keyLine(line);continue;
     }
     if(keyMode){keyLine(line);continue}
+    if(current&&current.mode==='mcq'&&/^đáp án\s*[:：]\s*[a-f](?:[\s,;|]+[a-f])+\s*$/i.test(line)){
+      finish();keyMode=true;keyLine(line.replace(/[,;]+/g,' '));continue;
+    }
+    if(current?.mode==='short'&&/^trả lời\s*[:：]?\s*[-+]?\d/i.test(line))line=line.replace(/^trả lời\s*[:：]?\s*/i,'Đáp án: ');
+
     const start=line.match(/^(?:câu\s*(\d{1,3})\s*[:.)\-–]?|(\d{1,3})[.)])\s*(.*)$/iu);
     if(start){
       finish();current={number:start[1]||start[2],lines:[],section,mode,key:'',explanation:''};explain=false;line=start[3];
@@ -116,7 +141,7 @@ function parse(raw){
       current.key=key[1].trim().replace(/^([a-f])\.$/i,'$1');
       line=line.slice(0,key.index).trim();
     }
-    if(/^(?:lời giải|giải thích|hướng dẫn giải)\b/iu.test(line)){explain=true;line=line.replace(/^[^:]*:\s*/,'')}
+    if(/^(?:lời giải|giải thích|hướng dẫn giải)\b/iu.test(line)){explain=true;line=line.replace(/^(?:lời giải|giải thích|hướng dẫn giải)[.:\s]*/i,'')}
     if(explain)current.explanation+='\n'+line;
     else if(line)current.lines.push(line);
   }

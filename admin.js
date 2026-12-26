@@ -1067,7 +1067,10 @@
         ${bodyHtml}
         </body></html>`);
       win.document.close();
-      setTimeout(() => win.print(), 350);
+      const mathStyle=win.document.createElement('style');mathStyle.textContent=TexView.css;win.document.head.append(mathStyle);
+      TexView.hydrate(win.document.body);
+      win.document.body.getBoundingClientRect();
+      Promise.all([win.document.fonts.ready,...Array.from(win.document.images,img=>img.decode().catch(()=>{}))]).then(()=>{if(!win.closed)win.print()});
     }
 
     document.getElementById('aiExamForm').addEventListener('submit', async (e) => {
@@ -1408,7 +1411,7 @@
             <button type="button" onclick="openExamBankPreview(this.dataset.id)" data-id="${escapeHtml(item.id)}" class="px-3 py-1.5 rounded-xl bg-sky-500/20 hover:bg-sky-500/35 text-sky-300 border border-sky-400/35 text-xs font-bold">
               👁️ Xem & Giao bài
             </button>
-            ${item.imported?`<button onclick="editSavedExam(this.dataset.id)" data-id="${escapeHtml(item.id)}">Chỉnh sửa</button>`:''}
+            ${item.imported?`<button onclick="downloadBankTex(this.dataset.id)" data-id="${escapeHtml(item.id)}">Tải .tex</button><button onclick="editSavedExam(this.dataset.id)" data-id="${escapeHtml(item.id)}">Chỉnh sửa</button>`:''}
             <button type="button" onclick="deleteExamBankItem(this.dataset.id)" data-id="${escapeHtml(item.id)}" class="px-3 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/30 text-rose-300 border border-rose-400/30 text-xs font-bold">
               🗑️ Xóa
             </button>
@@ -1457,6 +1460,7 @@
         document.getElementById('ebPreviewMeta').textContent = `${item.grade} • ${item.questions.length} câu • ${item.createdAt}`;
         document.getElementById('ebPreviewBody').innerHTML = item.questions.map((q,i)=>(q.section&&q.section!==item.questions[i-1]?.section?'<h4>'+escapeHtml(q.section)+'</h4>':'')+renderQuestionPreviewHtml(q,i,true).replace('Câu '+(i+1),'Câu '+escapeHtml(q.number||i+1))+(!q.type||q.type==='mcq'?'<p style="font-weight:700;color:var(--green)">Đáp án '+EXAM_LETTERS[q.correct]+'</p>':'')+imageTag(q)).join('');
       }
+      if(item.kind!=='pdf')TexView.hydrate(document.getElementById('ebPreviewBody'));
       renderStudentPicker();
       document.getElementById('ebPreviewModal').classList.remove('hidden');
     };

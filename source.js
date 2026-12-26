@@ -1,102 +1,129 @@
-// Source reader. Native text, DOCX XML, PDF text/visual pages and photographs.
+// Offline import. Only the text and math layer is read. Macros are never executed.
 const ExamSource=(()=>{
-  const canvas=(w,h)=>{const c=document.createElement('canvas');c.width=Math.ceil(w);c.height=Math.ceil(h);return c};
-  function resize(src,max=1600,box=[0,0,1000,1000]){
-    const [top,left,bottom,right]=box.map(x=>Math.min(1000,Math.max(0,x))/1000);
-    const w=(right-left)*src.width,h=(bottom-top)*src.height;
-    if(!(w>2&&h>2))throw Error('Vùng hình không hợp lệ.');
-    const scale=Math.min(1,max/Math.max(w,h)),c=canvas(w*scale,h*scale);
-    const ctx=c.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,c.width,c.height);
-    ctx.drawImage(src,left*src.width,top*src.height,w,h,0,0,c.width,c.height);
-    return c;
-  }
-  async function image(file,max=1800){
-    const bitmap=await createImageBitmap(file);
-    try{return resize(bitmap,max)}finally{bitmap.close()}
-  }
-  async function docx(file){
-    const zip=await JSZip.loadAsync(await file.arrayBuffer());
-    const doc=zip.file('word/document.xml');
+ const node=(n,k)=>[...n.children].find(c=>c.localName===k);
+ const attr=n=>n?.getAttribute('m:val')??n?.getAttribute('w:val')??n?.getAttribute('val');
+ const symbols={'α':'alpha','β':'beta','γ':'gamma','δ':'delta','λ':'lambda','μ':'mu','µ':'mu','ν':'nu','ρ':'rho','σ':'sigma','ω':'omega','π':'pi','φ':'varphi','ϕ':'phi','ε':'varepsilon','τ':'tau','θ':'theta','η':'eta','κ':'kappa','Δ':'Delta','Ω':'Omega','Φ':'Phi','Σ':'Sigma','∞':'infty','±':'pm','∓':'mp','×':'times','÷':'div','⋅':'cdot','·':'cdot','≤':'leq','≥':'geq','≈':'approx','≠':'ne','→':'to','∝':'propto','∑':'sum','∫':'int','∂':'partial','∇':'nabla','∠':'angle','⊥':'perp','∥':'parallel'};
+ const sup='⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁽⁾ⁿ',sub='₀₁₂₃₄₅₆₇₈₉₊₋₍₎';
+ function symbolsToTex(s){
+   return s.replace(/[−–]/g,'-').replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁽⁾ⁿ]+/g,v=>'^{'+[...v].map(c=>'0123456789+-()n'[sup.indexOf(c)]).join('')+'}')
+    .replace(/[₀₁₂₃₄₅₆₇₈₉₊₋₍₎]+/g,v=>'_{'+[...v].map(c=>'0123456789+-()'[sub.indexOf(c)]).join('')+'}')
+    .replace(/√\s*(\([^()]+\)|[\dA-Za-z]+)/g,(_,x)=>'\\sqrt{'+x.replace(/[()]/g,'')+'}')
+    .replace(/°/g,'^{\\circ}').replace(/./gu,c=>symbols[c]?'\\'+symbols[c]+' ':c)
+    .replace(/(?<![\\a-zA-Z])(sin|cos|tan|cot|log|ln)(?![a-zA-Z])/g,'\\$1 ').trim();
+ }
+ function office(n){
+   if(!n)return '';
+   const key=n.localName,m=k=>office(node(n,k)),p=k=>node(node(n,key+'Pr')||n,k),children=()=>[...n.children].map(office).join('');
+   if(/Pr$/.test(key))return '';
+   switch(key){
+    case 't': return symbolsToTex(n.textContent.replace(/[{}%&#$]/g,'\\$&').replace(/[\u2061\u2062]/g,'')).replace(/√$/,'\\surd ').replace(/(\\[A-Za-z]+)$/,'$1 ');
+    case 'f':return '\\frac{'+m('num')+'}{'+m('den')+'}';
+    case 'rad':return '\\sqrt'+(m('deg')?'['+m('deg')+']':'')+'{'+m('e')+'}';
+    case 'sSub':case 'sSup':case 'sSubSup':case 'sPre':
+      return '{'+m('e')+'}'+(m('sub')?'_{'+m('sub')+'}':'')+(m('sup')?'^{'+m('sup')+'}':'');
+    case 'd':{
+      const delim=(x,f)=>x===''?'.':x==='{'||x==='}'?'\\'+x:x??f;
+      return '\\left'+delim(attr(p('begChr')),'(')+[...n.children].filter(c=>c.localName==='e').map(office).join(',')+'\\right'+delim(attr(p('endChr')),')');
+    }
+    case 'acc':case 'bar':{
+      const cmd=({'⃗':'vec','→':'vec','̂':'hat','̃':'tilde','̇':'dot','̈':'ddot','̅':'overline'})[attr(p('chr'))]||(key==='bar'?'overline':'hat');
+      return '\\'+cmd+'{'+m('e')+'}';
+    }
+    case 'nary':return symbolsToTex(attr(p('chr'))||'∫')+(m('sub')?'_{'+m('sub')+'}':'')+(m('sup')?'^{'+m('sup')+'}':'')+' '+m('e');
+    case 'limLow':case 'limUpp':return m('e')+(key==='limLow'?'_':'^')+'{'+m('lim')+'}';
+    case 'm':case 'eqArr':return '\\begin{matrix}'+[...n.children].filter(c=>['mr','e'].includes(c.localName)).map(office).join('\\\\')+'\\end{matrix}';
+    case 'mr':return [...n.children].filter(c=>c.localName==='e').map(office).join('&');
+    default:return children();
+   }
+ }
+ async function docx(file){
+    const zip=await JSZip.loadAsync(await file.arrayBuffer()),doc=zip.file('word/document.xml');
     if(!doc||doc._data.uncompressedSize>10000000)throw Error('DOCX không hợp lệ hoặc quá dài.');
     const xml=new DOMParser().parseFromString(await doc.async('string'),'application/xml');
     if(xml.querySelector('parsererror'))throw Error('Không mở được tài liệu Word.');
-    const tags=(node,name)=>Array.from(node.getElementsByTagNameNS('*',name));
-    function extract(node){
-      switch(node.localName){
-        case 't': return node.textContent;
+    const tags=(n,k)=>Array.from(n.getElementsByTagNameNS('*',k));
+    function extract(n){
+      const children=()=>Array.from(n.children,extract).join('');
+      switch(n.localName){
+        case 'oMath':return (n.previousElementSibling?.localName==='oMath'?' ':'')+'$'+office(n).trim()+'$';
+        case 't':return n.textContent;
         case 'del':case 'rPr':case 'instrText':return '';
         case 'drawing':case 'pict':case 'object':return ' [HÌNH] ';
         case 'tab':return '\t';
         case 'br':return '\n';
-        case 'f':return '('+tags(node,'num').map(extract).join('')+')/('+tags(node,'den').map(extract).join('')+')';
-        case 'sup':return '^('+Array.from(node.children,extract).join('')+')';
-        case 'sub':return '_('+Array.from(node.children,extract).join('')+')';
-        case 'rad':return '√('+tags(node,'e').slice(0,1).map(extract).join('')+')';
-        case 'tr':return Array.from(node.children).filter(c=>c.localName==='tc').map(c=>extract(c).trim()).join('\t')+'\n';
+        case 'tr':return Array.from(n.children).filter(c=>c.localName==='tc').map(c=>extract(c).trim()).join('\t')+'\n';
         case 'r':{
-          let s=Array.from(node.children,extract).join('');
-          if(/^\s*[A-F][.)]?\s*$/.test(s)&&tags(node,'u').some(u=>u.getAttribute('w:val')!=='none'))s='*'+s;
-          const pos=tags(node,'vertAlign')[0]?.getAttribute('w:val');
-          return pos==='superscript'?'^('+s+')':pos==='subscript'?'_('+s+')':s;
+          let s=children();
+          if(/^\s*[A-F](?:[.)]|$)/.test(s)&&tags(n,'u').some(u=>attr(u)!=='none'))s='*'+s;
+          const pos=attr(tags(n,'vertAlign')[0]);
+          return pos==='superscript'?'^{'+s+'}':pos==='subscript'?'_{'+s+'}':s;
         }
       }
-      return Array.from(node.children,extract).join('')+(node.localName==='p'?'\n':'');
+      return children()+(n.localName==='p'?'\n':'');
     }
     const text=extract(xml.documentElement);
-    return {text,note:/\[HÌNH\]/.test(text)?'Word chứa hình. Hãy xuất PDF để AI đọc hình hoặc chèn ảnh thủ công.':'Kiểm tra lại công thức và định dạng trong Word.'};
-  }
-  const blob64=f=>new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result.split(',')[1]);r.onerror=reject;r.readAsDataURL(f)});
-  async function pdf(file,useAI,report){
-    let lib;
-    try{lib=await import('./pdf.min.mjs');lib.GlobalWorkerOptions.workerSrc=new URL('./pdf.worker.min.mjs',document.baseURI).href}
-    catch{throw Error('Không mở được trình đọc PDF. Hãy chạy trang qua HTTPS hoặc localhost.')}
-    const pdf=await lib.getDocument({data:await file.arrayBuffer(),isEvalSupported:false}).promise;
+    return {text,note:/\[HÌNH\]/.test(text)?'Word có hình hoặc đối tượng nhúng. Đính kèm ảnh ở bước rà soát.':'Kiểm tra công thức và số câu tự động của Word.'};
+ }
+ function lines(items){
+   const rows=[];let line,prev;
+   for(let i=0;i<items.length;i++){
+     const item=items[i];
+     if(!item.str)continue;
+     const [a,b,,,x,y]=item.transform,h=Math.hypot(a,b)||item.height||10;
+     const dx=x-(prev?.right||0),dy=y-(line?.y||0);
+     // Adjacent PDF spans stacked around the baseline with overlapping centres.
+     const next=items[i+1];
+     if(line&&next?.str&&dy>line.h*.2&&dy<line.h*.98&&h<=line.h*1.01&&next.height<=line.h*1.01
+        &&next.transform[5]<line.y-line.h*.1&&next.transform[5]>line.y-line.h*.88
+        &&Math.abs(x+item.width/2-next.transform[4]-next.width/2)<Math.max(item.width,next.width)*.38
+        &&[item.str,next.str].every(v=>/^[\da-zA-Zα-ωΑ-Ω+−.,\-]{1,20}$/.test(v))){
+       line.str+='$\\frac{'+symbolsToTex(item.str)+'}{'+symbolsToTex(next.str)+'}$';
+       prev={right:Math.max(x+item.width,next.transform[4]+next.width)};i++;continue;
+     }
+     const raised=line&&h<line.h*.91&&Math.abs(dy)>line.h*.13&&Math.abs(dy)<line.h*.78&&dx>-h&&dx<line.h*.8&&/^[\d+−\-a-z]{1,5}$/i.test(item.str.trim());
+     if(raised){line.str+=(dy>0?'^':'_')+'{'+item.str.trim()+'}'}
+     else if(!line||Math.abs(dy)>Math.max(3,line.h*.43)||dx<-2*h){
+       line={y,h,str:item.str};rows.push(line);
+     }else line.str+=(dx>h*.11?' ':'')+item.str;
+     prev={right:x+item.width};
+   }
+   return rows.map(l=>l.str).join('\n');
+ }
+ async function pdf(file,report,signal){
+   const lib=await import('./pdf.min.mjs');lib.GlobalWorkerOptions.workerSrc=new URL('./pdf.worker.min.mjs',document.baseURI).href;
+   const pdf=await lib.getDocument({data:await file.arrayBuffer(),isEvalSupported:false}).promise;
+   try{
     const count=pdf.numPages;
-    if(count>80){await pdf.destroy();throw Error('Tối đa 80 trang mỗi lần. Hãy chia nhỏ đề.')}
+    if(count>80)throw Error('Tối đa 80 trang mỗi lần. Hãy chia nhỏ đề.');
     async function page(n,max=1600){
       const p=await pdf.getPage(n),v=p.getViewport({scale:1});
-      const vp=p.getViewport({scale:max/Math.max(v.width,v.height)}), c=canvas(vp.width,vp.height);
+      const vp=p.getViewport({scale:max/Math.max(v.width,v.height)}), c=document.createElement('canvas');
+      c.width=Math.ceil(vp.width);c.height=Math.ceil(vp.height);
       await p.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;
       return c;
     }
-    const result={count,page,dispose:()=>pdf.destroy(),text:'',files:[]};
-    if(useAI && file.size<=2900000)result.files.push({mimeType:'application/pdf',data:await blob64(file)});
-    else for(let n=1;n<=count;n++){
-      report('Đang đọc trang '+n+' / '+count);
-      if(useAI){
-        const c=await page(n,1500);
-        result.files.push({mimeType:'image/jpeg',data:c.toDataURL('image/jpeg',.8).split(',')[1]});
-        if(result.files.reduce((s,f)=>s+f.data.length,0)>4000000){await pdf.destroy();throw Error('PDF sau nén còn quá lớn. Hãy chia đề theo phần, kèm đáp án.')}
-      }else{
-        const p=await pdf.getPage(n),t=await p.getTextContent();
-        let y=null,x=0;
-        for(const item of t.items){
-          if(!item.str)continue;
-          const ny=item.transform[5],nx=item.transform[4];
-          result.text+=(y===null||Math.abs(ny-y)>5?'\n':nx-x>1?' ':'')+item.str;
-          y=ny;x=nx+item.width;
-        }
-        result.text+='\n';
-      }
+    const pages=[],empty=[];
+    for(let n=1;n<=count;n++){
+      signal?.throwIfAborted();report('Đang chuyển trang '+n+' / '+count);
+      const p=await pdf.getPage(n),t=await p.getTextContent();
+      const height=p.view[3]-p.view[1];const s=lines(t.items.filter(x=>!(/^\s*(?:trang\s*)?\d+(?:\s*\/\s*\d+)?\s*$/i.test(x.str)&&x.transform[5]<height*.05)));pages.push(s);if(!s.trim())empty.push(n);
+      p.cleanup();
     }
-    return result;
-  }
-  async function read(file,useAI,report){
+    return {count,page,dispose:()=>pdf.destroy(),text:pages.join('\n'),note:'Đối chiếu phân số, chỉ số và hình với PDF.'+(empty.length?' Trang không có chữ: '+empty.join(', '):'')};
+   }catch(e){await pdf.destroy();throw e}
+ }
+ async function read(file,report,signal){
     if(!file||file.size>20*1024*1024)throw Error('Chọn một tệp tối đa 20 MB.');
     const ext=file.name.split('.').pop().toLowerCase();
-    if(ext==='txt')return {text:await file.text()};
+    if(ext==='txt'||ext==='tex')return {text:await file.text(),isTex:ext==='tex'};
     if(ext==='docx')return docx(file);
-    if(ext==='pdf')return pdf(file,useAI,report);
-    if(!['jpg','jpeg','png','webp'].includes(ext))throw Error('Hãy chọn PDF, DOCX, TXT hoặc ảnh.');
-    if(!useAI)throw Error('Ảnh cần Gemini AI. Bạn cũng có thể dán văn bản đề để đọc trên máy.');
-    const c=await image(file,2200);
-    return {count:1,page:async()=>c,files:[{mimeType:'image/jpeg',data:c.toDataURL('image/jpeg',.9).split(',')[1]}]};
-  }
-  function figure(src,box){
-    for(const size of [640,460,340]){
-      const img=resize(src,size,box).toDataURL('image/webp',.79);
-      if(img.length<=13000||size===340)return img;
-    }
-  }
-  return {read,figure,image};
+    if(ext==='pdf')return pdf(file,report,signal);
+    throw Error('Chọn PDF có chữ, DOCX, TXT hoặc TEX. Hãy lưu tệp .doc cũ thành .docx.');
+ }
+ async function image(file){
+   const b=await createImageBitmap(file);
+   try{const c=document.createElement('canvas'),scale=Math.min(1,740/Math.max(b.width,b.height));c.width=b.width*scale;c.height=b.height*scale;
+    c.getContext('2d').drawImage(b,0,0,c.width,c.height);return c}finally{b.close()}
+ }
+ return {read,image,figure:c=>c.toDataURL('image/webp',.8),symbolsToTex,lines};
 })();

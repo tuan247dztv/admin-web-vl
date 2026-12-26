@@ -2,7 +2,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Vật Lý 6–12 · Không gian giáo viên</title>
 <link rel="icon" href="logo.svg" type="image/svg+xml">
-<link rel="stylesheet" href="base.css"><link rel="stylesheet" href="design.css">
+<link rel="stylesheet" href="base.css"><link rel="stylesheet" href="design.css?v=25">
 </head><body class="light-theme"><div id="adminLoginScreen">
  <main class="gate">
   <div class="brand"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 58 58" aria-hidden="true">
@@ -171,7 +171,7 @@
   <path d="M7 12h10" />
   <path d="M7 16h6" />
 </svg>
- Nhập đề AI</button>
+ Soạn LaTeX</button>
    <details class="prefs"><summary aria-label="Cài đặt"><svg
   class="ico" aria-hidden="true"
   xmlns="http://www.w3.org/2000/svg"
@@ -248,7 +248,7 @@
   <path d="M7 21H5a2 2 0 0 1-2-2v-2" />
   <path d="M7 12h10" />
 </svg>
- Đọc đề</button>
+ Chuyển đề</button>
   <button data-tab="exambank" class="nav-tab"><svg
   class="ico" aria-hidden="true"
   xmlns="http://www.w3.org/2000/svg"
@@ -357,10 +357,10 @@
   <path d="M7 12h10" />
   <path d="M7 16h6" />
 </svg>
- Nhập đề có đáp án</p>
+ PDF · Word · LaTeX</p>
 <h1>Từ đề gốc đến <em>quiz.</em></h1>
-<p>Giữ thứ tự câu và phương án. Đối chiếu đáp án trước khi giao bài.</p></div>
-<ol class="steps"><li class="now"><b>1</b> Đọc đề</li><li><b>2</b> Rà soát</li><li><b>3</b> Lưu vào kho</li></ol>
+<p>Chuyển đề sang LaTeX, chỉnh công thức và lưu thành quiz.</p></div>
+<ol class="steps"><li class="now"><b>1</b> Tệp gốc</li><li><b>2</b> LaTeX</li><li><b>3</b> Rà soát</li><li><b>4</b> Kho đề</li></ol>
 </div>
 <div id="sourcePanel" class="sheet">
  <div class="source-left">
@@ -401,7 +401,7 @@
 </svg>
  Dán nội dung</button></div>
   <label id="dropzone" for="sourceFile" tabindex="0">
-   <input id="sourceFile" type="file" accept=".docx,.pdf,.txt,.jpg,.jpeg,.webp,.png" hidden>
+   <input id="sourceFile" type="file" accept=".docx,.pdf,.txt,.tex" hidden>
    <span class="stamp"><svg
   class="ico" aria-hidden="true"
   xmlns="http://www.w3.org/2000/svg"
@@ -419,11 +419,11 @@
   <path d="M12 12v6" />
   <path d="m15 15-3-3-3 3" />
 </svg>
-</span><b id="sourceName">Kéo đề vào đây hoặc chọn tệp</b><span id="sourceInfo">PDF, DOCX, TXT, JPG, PNG, WEBP · Tối đa 20 MB</span>
+</span><b id="sourceName">Kéo đề vào đây hoặc chọn tệp</b><span id="sourceInfo">PDF, DOCX, TXT, TEX · Tối đa 20 MB</span>
    <span class="pick" id="pickLabel">Chọn tệp đề</span>
   </label>
-  <textarea id="sourcePaste" hidden placeholder="Dán toàn bộ đề, bao gồm phần đáp án ở cuối…" aria-label="Văn bản đề"></textarea>
-  <div class="sampleline"><span>Chưa có tệp?</span><button class="link" id="useSample">Thử đề mẫu 3 phần <svg
+  <textarea id="sourcePaste" hidden placeholder="Dán nội dung đề kèm đáp án hoặc mã LaTeX theo mẫu…" aria-label="Văn bản đề"></textarea>
+  <div class="sampleline"><button id="txResume" hidden>Về bản nháp</button><span>Chưa có tệp?</span><button class="link" id="useSample">Thử đề mẫu 3 phần <svg
   class="ico" aria-hidden="true"
   xmlns="http://www.w3.org/2000/svg"
   width="24"
@@ -441,70 +441,52 @@
 </button></div>
  </div>
  <div class="source-right">
-  <h2>Cách đọc đề</h2>
-  <label class="method"><input name="method" type="radio" value="ai" checked><span><b><svg
-  class="ico" aria-hidden="true"
-  xmlns="http://www.w3.org/2000/svg"
-  width="24"
-  height="24"
-  viewBox="0 0 24 24"
-  fill="none"
-  stroke="currentColor"
-  stroke-width="2"
-  stroke-linecap="round"
-  stroke-linejoin="round"
->
-  <path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z" />
-  <path d="M20 2v4" />
-  <path d="M22 4h-4" />
-  <circle cx="4" cy="20" r="2" />
-</svg>
- Gemini AI</b><small>Đọc ảnh, PDF scan, công thức và bảng đáp án.</small></span></label>
-  <label class="method"><input name="method" type="radio" value="local"><span><b><svg
-  class="ico" aria-hidden="true"
-  xmlns="http://www.w3.org/2000/svg"
-  width="24"
-  height="24"
-  viewBox="0 0 24 24"
-  fill="none"
-  stroke="currentColor"
-  stroke-width="2"
-  stroke-linecap="round"
-  stroke-linejoin="round"
->
-  <path d="M18 5a2 2 0 0 1 2 2v8.526a2 2 0 0 0 .212.897l1.068 2.127a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45l1.068-2.127A2 2 0 0 0 4 15.526V7a2 2 0 0 1 2-2z" />
-  <path d="M20.054 15.987H3.946" />
-</svg>
- Đọc trên máy</b><small>Đề có chữ và đáp án rõ ràng. Không cần khóa AI.</small></span></label>
-  <div id="aiSettings">
-   <label>Mã nhập đề<input id="scanPass" type="password" autocomplete="off" placeholder="Mã riêng do bạn đặt trên máy chủ"></label>
-   <details><summary>Kết nối Apps Script hoặc Vercel</summary>
-   <label>Ứng dụng Apps Script<input id="scanEndpoint" type="url" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec"></label>
-   <small>Để trống nếu đã triển khai API trên Vercel. Đặt GEMINI_API_KEY và IMPORT_PIN dài từ 16 ký tự trên máy chủ. Không nhập khóa Gemini tại đây.</small></details>
-   <p class="privacy">Chọn “Đọc đề” sẽ gửi đề qua máy chủ của bạn đến Gemini. Hãy xóa thông tin cá nhân trước khi gửi.</p>
-  </div>
-  <label>Mã đề <small>(nếu có nhiều mã, dùng AI)</small><input id="scanCode" maxlength="35" placeholder="Ví dụ 101"></label>
-  <button class="primary wide" id="scanRun"><svg
-  class="ico" aria-hidden="true"
-  xmlns="http://www.w3.org/2000/svg"
-  width="24"
-  height="24"
-  viewBox="0 0 24 24"
-  fill="none"
-  stroke="currentColor"
-  stroke-width="2"
-  stroke-linecap="round"
-  stroke-linejoin="round"
->
-  <path d="M3 7V5a2 2 0 0 1 2-2h2" />
-  <path d="M17 3h2a2 2 0 0 1 2 2v2" />
-  <path d="M21 17v2a2 2 0 0 1-2 2h-2" />
-  <path d="M7 21H5a2 2 0 0 1-2-2v-2" />
-  <path d="M7 12h10" />
-</svg>
- Đọc đề</button><button id="stopRead" hidden>Hủy đọc</button>
-  <p class="feedback" id="readStatus" role="status"></p>
+   <div class="tx-example">
+    <div class="tx-example-top"><b>Ví dụ chuyển đổi</b><span>.tex</span></div>
+    <div id="txExample"></div>
+    <code>$T=2\pi\sqrt{\frac{\ell}{g}}$</code>
+   </div>
+   <p class="tx-info">Đưa cả bảng đáp án vào tệp. Mỗi câu nên bắt đầu bằng “Câu 1.”, các lựa chọn ghi A. B. C. D. hoặc a) b) c) d).</p>
+   <p class="tx-info">Tệp được xử lý trên máy. PDF cần có lớp chữ. Với Word, hãy lưu dưới dạng .docx.</p>
+   <button class="primary wide" id="scanRun">Chuyển sang LaTeX <span aria-hidden="true">→</span></button>
+   <button id="stopRead" hidden>Hủy chuyển đổi</button>
+   <button id="writeNew">+ Soạn đề mới từ đầu</button>
+   <p class="feedback" id="readStatus" role="status"></p>
  </div>
+</div>
+<div id="txPanel" hidden>
+ <div class="tx-actions">
+   <button id="txBack">← Đổi tệp</button>
+   <input id="txTitle" aria-label="Tên đề khi biên tập" placeholder="Tên đề kiểm tra">
+   <button id="txDownload">Tải .tex</button>
+   <button class="primary" id="txApply">Rà soát quiz →</button>
+ </div>
+ <div class="tx-layout sheet">
+   <div class="tx-left">
+    <div class="tx-head"><h2><span class="tx-symbol">T<sub>E</sub>X</span> Mã LaTeX</h2><small id="txLine"></small></div>
+    <div class="tx-tools">
+      <select id="txInsert" aria-label="Chèn câu hoặc đề mục"><option value="">+ Chèn câu</option><option value="mcq">Trắc nghiệm</option><option value="tf">Đúng / Sai</option><option value="short">Trả lời ngắn</option><option value="part">Tiêu đề phần</option></select>
+      <button data-frag="frac" title="Phân số" aria-label="Phân số">a⁄b</button>
+      <button data-frag="sqrt" title="Căn bậc hai" aria-label="Căn bậc hai">√x</button>
+      <button data-frag="power" title="Số mũ" aria-label="Số mũ">x²</button>
+      <button data-frag="sub" title="Chỉ số dưới" aria-label="Chỉ số dưới">x₁</button>
+      <button data-frag="vec" title="Vectơ" aria-label="Vectơ">F⃗</button>
+      <button data-frag="correct" title="Đặt trước nội dung phương án đúng">\True</button>
+    </div>
+    <textarea id="txCode" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Mã nguồn LaTeX"></textarea>
+    <div id="txStatus" role="status"></div>
+   </div>
+   <div class="tx-right">
+    <div class="tx-head"><h2>Xem trước</h2><div class="modes"><button id="txShow" aria-pressed="true">Bản đề</button><button id="txCompare" aria-pressed="false">Bản gốc</button></div></div>
+    <div id="txPreview" tabindex="0"></div>
+    <div id="txOriginal" hidden><button id="txFixRaw" class="link" hidden>Sửa văn bản trích xuất</button><div id="txPages"><button id="txPrev">‹ Trước</button><small id="txPg"></small><button id="txNext">Sau ›</button></div><div id="txText"></div></div>
+   </div>
+ </div>
+ <details class="tx-help sheet"><summary>Quy ước nhập đề LaTeX</summary>
+  <p>Mỗi câu nằm trong <code>\begin{ex}[1]</code> và <code>\end{ex}</code>. Số trong ngoặc vuông là số câu gốc. Dùng <code>\section*{PHẦN I}</code> để đặt tiêu đề phần.</p>
+  <p>Dùng <code>\choice</code> cho trắc nghiệm và <code>\choiceTF</code> cho đúng/sai. Mỗi phương án nằm trong <code>{…}</code>. Viết <code>{\True Nội dung}</code> cho ý đúng. Với đúng/sai, ý không có dấu là sai. Bỏ <code>\ChuaRo</code> sau khi đã xác định đáp án.</p>
+  <p>Dùng <code>\shortans{2,5}</code> cho câu trả lời ngắn, <code>\donvi{Hz}</code> cho đơn vị và <code>\loigiai{…}</code> cho lời giải. Đặt công thức trong <code>$…$</code>. Hình được đính kèm khi rà soát. Chỉ hỗ trợ mẫu đề này và các lệnh toán học thông dụng.</p>
+ </details>
 </div>
 <div id="review" hidden>
  <div class="reviewActions"><button id="backSource"><svg
@@ -522,7 +504,7 @@
   <path d="m12 19-7-7 7-7" />
   <path d="M19 12H5" />
 </svg>
- Đề gốc</button><input id="scanTitle" aria-label="Tên đề" placeholder="Nhập tên đề"><select id="scanGrade" aria-label="Khối lớp"><option value="">Chọn lớp</option><option>Lớp 6</option><option>Lớp 7</option><option>Lớp 8</option><option>Lớp 9</option><option>Lớp 10</option><option>Lớp 11</option><option>Lớp 12</option></select><button id="newQuestion"><svg
+ Sửa LaTeX</button><input id="scanTitle" aria-label="Tên đề" placeholder="Nhập tên đề"><select id="scanGrade" aria-label="Khối lớp"><option value="">Chọn lớp</option><option>Lớp 6</option><option>Lớp 7</option><option>Lớp 8</option><option>Lớp 9</option><option>Lớp 10</option><option>Lớp 11</option><option>Lớp 12</option></select><button id="newQuestion"><svg
   class="ico" aria-hidden="true"
   xmlns="http://www.w3.org/2000/svg"
   width="24"
@@ -541,7 +523,7 @@
  <div id="summary" role="status"></div>
  <div class="reviewCols">
   <aside class="listPane sheet"><select id="scanFilter" aria-label="Lọc câu hỏi"><option value="all">Tất cả câu</option><option value="needs">Cần kiểm tra</option><option value="mcq">Chọn đáp án</option><option value="tf">Đúng / Sai</option><option value="short">Trả lời ngắn</option></select><div id="questionList"></div></aside>
-  <div class="sheet editorPane"><div id="editQuestion"></div><div class="stepBar"><button id="prevQuestion"><svg
+  <div class="sheet editorPane"><div id="editQuestion"></div><details id="questionProof" open><summary>Xem trước câu hỏi</summary><div id="proof"></div></details><div class="stepBar"><button id="prevQuestion"><svg
   class="ico" aria-hidden="true"
   xmlns="http://www.w3.org/2000/svg"
   width="24"
@@ -1057,7 +1039,7 @@
   <path d="M7 12h10" />
   <path d="M7 16h6" />
 </svg>
- Nhập từ đề gốc</button></div></div>
+ Nhập PDF, Word hoặc LaTeX</button></div></div>
 <details id="bankBuilder"><summary><svg
   class="ico" aria-hidden="true"
   xmlns="http://www.w3.org/2000/svg"
@@ -1449,10 +1431,12 @@
 
 <script src="chart.js"></script>
 <script src="jszip.js"></script>
-<script src="paper.js"></script>
-<script src="reader.js"></script>
-<script src="source.js"></script>
-<script src="admin.js"></script>
-<script src="studio.js"></script>
+<script src="vl-math.js?v=25"></script>
+<script src="latex.js?v=25"></script>
+<script src="paper.js?v=25"></script>
+<script src="reader.js?v=25"></script>
+<script src="source.js?v=25"></script>
+<script src="admin.js?v=25"></script>
+<script src="studio.js?v=25"></script>
 <script src="atom.js"></script>
 </body></html>

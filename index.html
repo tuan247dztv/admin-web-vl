@@ -3,7 +3,18 @@
 <title>Vật Lý 6–12 · Không gian giáo viên</title>
 <link rel="icon" href="logo.svg" type="image/svg+xml">
 <link rel="stylesheet" href="base.css"><link rel="stylesheet" href="design.css?v=25">
-</head><body class="light-theme"><div id="adminLoginScreen">
+<style>
+#stepReview{display:inline-flex;align-items:center;gap:8px;color:inherit;font:inherit;opacity:1}
+#stepReview:disabled{cursor:default;text-decoration:none}
+#stepReview:enabled{color:var(--link);font-weight:700}
+.repairBar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:12px 16px;margin:0 0 14px;border:1px solid #da9638;border-radius:13px;background:color-mix(in srgb,#ffce63 17%,var(--paper));color:var(--text);font:650 .89rem/1.55 var(--font)}
+.repairBar button{font-size:.83rem}
+.repairSource{font-size:.85rem;color:var(--link);margin:8px 0}
+.repairSource pre{background:var(--soft);color:var(--text);white-space:pre-wrap;overflow-wrap:anywhere;padding:12px;max-height:220px;overflow:auto;border-radius:9px;font:500 .83rem/1.6 var(--mono)}
+#editQuestion{scroll-margin-top:18px}
+#issue.bad,#reviewStatus.bad,#readStatus.bad,#txStatus.bad,#summary.bad{color:var(--error)}
+#questionList button[aria-pressed=true].flag{background:color-mix(in srgb,#ffce63 21%,var(--paper));border-color:#da9638;color:var(--text)}
+</style></head><body class="light-theme"><div id="adminLoginScreen">
  <main class="gate">
   <div class="brand"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 58 58" aria-hidden="true">
      <g transform="rotate(-10 29 29)" stroke="#191833" stroke-width="2.8"><rect x="6" y="6" width="46" height="46" rx="14" fill="#191833"/><rect x="4" y="3" width="46" height="46" rx="14" fill="#ffda4a"/>
@@ -360,7 +371,7 @@
  PDF · Word · LaTeX</p>
 <h1>Từ đề gốc đến <em>quiz.</em></h1>
 <p>Chuyển đề sang LaTeX, chỉnh công thức và lưu thành quiz.</p></div>
-<ol class="steps"><li class="now"><b>1</b> Tệp gốc</li><li><b>2</b> LaTeX</li><li><b>3</b> Rà soát</li><li><b>4</b> Kho đề</li></ol>
+<ol class="steps"><li class="now"><b>1</b> Tệp gốc</li><li><b>2</b> LaTeX</li><li><button class="link" type="button" id="stepReview" disabled><b>3</b> Rà soát</button></li><li><b>4</b> Kho đề</li></ol>
 </div>
 <div id="sourcePanel" class="sheet">
  <div class="source-left">
@@ -461,6 +472,7 @@
    <button id="txDownload">Tải .tex</button>
    <button class="primary" id="txApply">Rà soát quiz →</button>
  </div>
+ <div id="txAlert" class="repairBar" role="alert" tabindex="-1" hidden></div>
  <div class="tx-layout sheet">
    <div class="tx-left">
     <div class="tx-head"><h2><span class="tx-symbol">T<sub>E</sub>X</span> Mã LaTeX</h2><small id="txLine"></small></div>
@@ -521,6 +533,7 @@
 </svg>
  Thêm câu</button></div>
  <div id="summary" role="status"></div>
+ <div id="reviewIssues" class="repairBar" hidden><span id="issueLabel" role="status"></span><button type="button" id="jumpIssue">Câu cần sửa tiếp theo →</button></div>
  <div class="reviewCols">
   <aside class="listPane sheet"><select id="scanFilter" aria-label="Lọc câu hỏi"><option value="all">Tất cả câu</option><option value="needs">Cần kiểm tra</option><option value="mcq">Chọn đáp án</option><option value="tf">Đúng / Sai</option><option value="short">Trả lời ngắn</option></select><div id="questionList"></div></aside>
   <div class="sheet editorPane"><div id="editQuestion"></div><details id="questionProof" open><summary>Xem trước câu hỏi</summary><div id="proof"></div></details><div class="stepBar"><button id="prevQuestion"><svg
@@ -1432,11 +1445,11 @@
 <script src="chart.js"></script>
 <script src="jszip.js"></script>
 <script src="vl-math.js?v=25"></script>
-<script src="latex.js?v=25"></script>
+<script src="latex.js?v=25.1"></script>
 <script src="paper.js?v=25"></script>
-<script src="reader.js?v=25"></script>
+<script src="reader.js?v=25.1"></script>
 <script src="source.js?v=25"></script>
 <script src="admin.js?v=25"></script>
-<script src="studio.js?v=25"></script>
+<script src="studio.js?v=25.1"></script>
 <script src="atom.js"></script>
 </body></html>

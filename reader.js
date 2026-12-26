@@ -37,10 +37,11 @@ function errors(q){
   if(!q.question.trim())list.push('Thiếu nội dung');
   if(!clean(q.number))list.push('Thiếu số câu');
   if(q.type==='mcq'){
-    if(q.options.length<2||q.options.length>6||q.options.some(x=>!x.trim()))list.push('Kiểm tra phương án');
+    if(q.options.length<2||q.options.length>6||q.options.some(x=>!x.trim()))list.push(q.options.length>6?'Giảm còn tối đa 6 phương án':'Cần ít nhất 2 phương án và không để trống ý nào');
     if(!Number.isInteger(q.correct)||q.correct<0||q.correct>=q.options.length)list.push('Thiếu đáp án');
   }else if(q.type==='tf'){
-    if(!q.statements.length||q.statements.some(x=>!x.trim()))list.push('Thiếu mệnh đề');
+    if(q.statements.length<2||q.statements.length>10)list.push('Cần từ 2 đến 10 mệnh đề');
+    if(q.statements.some(x=>!x.trim()))list.push('Thiếu mệnh đề');
     if(q.statements.some((_,i)=>typeof q.answers[i]!=='boolean'))list.push('Thiếu đáp án Đ/S');
   }else if(!q.answer.trim())list.push('Thiếu đáp án ngắn');
   if(q.warning)list.push(q.warning);

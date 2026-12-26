@@ -52,6 +52,7 @@ $('txExample').innerHTML=TexView.render('$T=2\\pi\\sqrt{\\frac{\\ell}{g}}$');
 function step(n){
   ['sourcePanel','txPanel','review','donePanel'].forEach((id,i)=>$(id).hidden=i!==n);
   document.querySelectorAll('.steps li').forEach((node,i)=>node.classList.toggle('now',n===i));
+  $('stepReview').disabled=n!==1;
   window.scrollTo(0,0);
 }
 $('useSample').onclick=()=>{sourceMode('paste');$('sourcePaste').value=sample};
@@ -66,17 +67,21 @@ function clearSource(){
 }
 function checkDraft(){
  if(code.value.length>300000)throw Error('Mã đề quá dài.');
- return ExamTex.parse(code.value,images);
+ return ExamTex.parseDraft(code.value,images);
 }
 function updatePreview(){
  clearTimeout(timer);const view=$('txPreview'),scroll=view.scrollTop;
  try{
    const {qs,ranges:rs}=checkDraft();ranges=rs;
    const n=qs.filter(q=>ExamReader.errors(q).length).length;
+   const broken=qs.find(q=>q.repair);
+   $('txAlert').hidden=!n;
+   $('txAlert').textContent=n?(broken?'Dòng '+broken.repair.line+' · '+broken.warning+' ':'')+n+' câu cần kiểm tra. Bấm “Rà soát quiz” để sửa từng câu.':'';
    view.innerHTML=qs.map(ExamTex.preview).join('');view.scrollTop=scroll;
    report(qs.length+' câu · '+(n?n+' câu cần kiểm tra':'Đã nhận đủ đáp án')+(note?' · '+note:''),!!n,'txStatus');
    track(false);return qs;
  }catch(err){
+   $('txAlert').hidden=false;$('txAlert').textContent=err.message;
    ranges=[];view.replaceChildren();const p=document.createElement('p');p.className='tx-info';p.textContent=err.message;view.append(p);report(err.message,true,'txStatus');return null;
  }
 }
@@ -191,14 +196,62 @@ $('scanRun').onclick=async()=>{
  }catch(err){report(signal.aborted?'Đã hủy chuyển đổi.':err.message||'Không đọc được đề.',true)}
  finally{src?.dispose?.();request=null;$('stopRead').hidden=true;tools.forEach(n=>n.disabled=false)}
 };
-$('txApply').onclick=()=>{
- const qs=updatePreview();if(!qs)return;
- const broken=qs.findIndex(q=>TexView.check(q).length);
- if(broken!==-1){report('Câu '+(broken+1)+' · '+TexView.check(qs[broken])[0],true,'txStatus');code.focus();code.setSelectionRange(...ranges[broken]);return}
- quiz=qs;index=0;$('scanTitle').value=$('txTitle').value.trim();
+let reviewChanged=false;
+function jumpToLine(line,block){
+ const lines=code.value.split('\n'),n=Math.min(lines.length,Math.max(1,line));
+ const pos=lines.slice(0,n-1).reduce((v,s)=>v+s.length+1,0);
+ code.focus({preventScroll:true});
+ code.setSelectionRange(block?.[0]??pos,block?.[1]??pos+lines[n-1].length);
+ const h=parseFloat(getComputedStyle(code).lineHeight)||24;
+ // Measure wrapped lines before the selected text on narrow screens.
+ const style=getComputedStyle(code);
+ const ruler=document.createElement('div');
+ ruler.style.cssText='position:fixed;left:-99999px;top:0;visibility:hidden;white-space:pre-wrap;overflow-wrap:break-word;';
+ ruler.style.font=style.font;ruler.style.lineHeight=style.lineHeight;ruler.style.tabSize=style.tabSize;
+ ruler.style.width=(code.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight))+'px';
+ ruler.textContent=code.value.slice(0,code.selectionStart)+'|';document.body.append(ruler);
+ code.scrollTop=Math.max(0,(ruler.offsetHeight||n*h)-4*h);ruler.remove();track(false);
+ code.scrollIntoView({block:'nearest'});
+}
+function openReview(){
+ const qs=updatePreview();
+ if(!qs){
+    $('txAlert').scrollIntoView({block:'center'});$('txAlert').focus({preventScroll:true});return;
+ }
+ // A syntax issue or malformed formula should be editable in the review form.
+ const first=qs.findIndex(q=>q.repair);
+ const math=qs.findIndex(q=>TexView.check(q).length);
+ const other=qs.findIndex(q=>ExamReader.errors(q).length);
+ quiz=qs;index=first>=0?first:math>=0?math:Math.max(0,other);
+ reviewChanged=false;$('scanTitle').value=$('txTitle').value.trim();
  $('scanFilter').value='all';$('checkedExam').checked=false;report('',false,'reviewStatus');step(2);render();
+ if(other!==-1)$('reviewIssues').scrollIntoView({block:'nearest'});
+}
+$('txApply').onclick=openReview;
+$('stepReview').onclick=()=>{if(!$('txPanel').hidden)openReview()};
+$('jumpIssue').onclick=()=>{
+ const bad=quiz.map((q,i)=>ExamReader.errors(q).length?i:-1).filter(i=>i>=0);
+ if(!bad.length)return;
+ index=bad.find(i=>i>index)??bad[0];$('scanFilter').value='all';render();
+ $('editQuestion').scrollIntoView({block:'start'});
 };
-$('backSource').onclick=()=>{images.clear();editor(ExamTex.serialize(quiz,images))};
+$('backSource').onclick=()=>{
+ const q=quiz[index],line=q?.repair?.line;
+ let tex=code.value;
+ const same=!reviewChanged&&tex.length>0;
+ if(!same){
+   const previous=new Map(images);images.clear();
+   tex=ExamTex.serialize(quiz,images);
+   for(const [id,data] of previous)if(!images.has(id)&&tex.includes('\\hinh{'+id+'}'))images.set(id,data);
+ }
+ editor(tex);
+ const range=ranges[index];
+ if(range){
+   const n=same&&line?line:code.value.slice(0,range[0]).split('\n').length;
+   jumpToLine(n,same&&line?null:[range[0],range[0]]);
+   track(true);
+ }
+};
 async function downloadTex(tex,title,assets){
  const pack=assets.size>0,full=texTemplate.replace('TITLE_HERE',()=>ExamTex.encode(title||'Đề kiểm tra Vật lý')).replace('BODY_HERE',()=>tex);
  const a=document.createElement('a');let blob=new Blob([full],{type:'application/x-tex;charset=utf-8'});
@@ -221,28 +274,33 @@ window.downloadBankTex=id=>{
  downloadTex(tex,item.title,pics).catch(()=>alert('Không xuất được đề. Kiểm tra lại hình.'));
 };
 
-function filtered(){
+function filtered(problems){
   const f=$('scanFilter').value;
-  return quiz.map((q,i)=>i).filter(i=>f==='all'||f===quiz[i].type||f==='needs'&&ExamReader.errors(quiz[i]).length);
+  return quiz.map((q,i)=>i).filter(i=>f==='all'||f===quiz[i].type||f==='needs'&&(problems?.[i]??ExamReader.errors(quiz[i])).length);
 }
 const opt=(v,t,sel)=>`<option value="${e(v)}" ${sel?'selected':''}>${e(t)}</option>`;
 function menu(){
-  const count=quiz.filter(q=>ExamReader.errors(q).length).length;
+  const problems=quiz.map(ExamReader.errors),count=problems.filter(x=>x.length).length;
+  if(!count&&$('scanFilter').value==='needs')$('scanFilter').value='all';
+  $('reviewIssues').hidden=!count;
+  const here=quiz[index],line=here?.repair?.line;
+  $('issueLabel').textContent=(line?'Dòng '+line+' · ':'')+(problems[index]?.length?'Câu '+(index+1)+' cần sửa. ':'')+'Còn '+count+' câu cần kiểm tra trước khi lưu.';
+  $('jumpIssue').hidden=count===1&&!!problems[index]?.length;
   $('summary').textContent=[quiz.length+' câu',...Object.keys(types).map(k=>quiz.filter(q=>q.type===k).length+' '+types[k].toLowerCase()),count+' cần kiểm tra'].join('   ·   ')+(note?' — '+note:'');
   $('summary').classList.toggle('bad',!!count||!!note);
   const panel=$('questionList');const before=panel.scrollTop;
-  panel.innerHTML=filtered().map(i=>`<button data-i="${i}" aria-pressed="${index===i}" class="${ExamReader.errors(quiz[i]).length?'flag':''}"><span>${String(i+1).padStart(2,'0')}</span>${types[quiz[i].type]} ${ExamReader.errors(quiz[i]).length?'<b>!</b>':''}</button>`).join('')||'<p>Không còn câu trong bộ lọc.</p>';
+  panel.innerHTML=filtered(problems).map(i=>`<button data-i="${i}" aria-pressed="${index===i}" class="${problems[i].length?'flag':''}"><span>${String(i+1).padStart(2,'0')}</span>${types[quiz[i].type]} ${problems[i].length?'<b>!</b>':''}</button>`).join('')||'<p>Không còn câu trong bộ lọc.</p>';
   panel.scrollTop=before;
-  const ids=filtered();$('prevQuestion').disabled=ids.indexOf(index)<=0;$('nextQuestion').disabled=ids.indexOf(index)<0||ids.indexOf(index)===ids.length-1;
+  const ids=filtered(problems);$('prevQuestion').disabled=!ids.some(i=>i<index);$('nextQuestion').disabled=!ids.some(i=>i>index);
   $('proof').innerHTML=quiz[index]?ExamTex.preview(quiz[index],index):'';
   if($('issue'))$('issue').textContent=quiz[index]?ExamReader.errors(quiz[index]).join(' • '):'';
 }
 $('questionList').onclick=ev=>{const b=ev.target.closest('[data-i]');if(b){index=Number(b.dataset.i);render()}};
-for(const id of ['scanGrade','scanTitle'])$(id).oninput=()=>{$('checkedExam').checked=false};
+for(const id of ['scanGrade','scanTitle'])$(id).oninput=()=>{$('checkedExam').checked=false;report('',false,'reviewStatus');menu()};
 $('scanFilter').onchange=()=>{index=filtered()[0]??-1;render()};
-function jump(dir){const ids=filtered();index=ids[ids.indexOf(index)+dir]??index;render()}
+function jump(dir){const ids=filtered();index=(dir>0?ids.find(i=>i>index):ids.reverse().find(i=>i<index))??index;render()}
 $('prevQuestion').onclick=()=>jump(-1);$('nextQuestion').onclick=()=>jump(1);
-function changed(){ $('checkedExam').checked=false;report('',false,'reviewStatus');menu() }
+function changed(editCurrent=true){ reviewChanged=true;if(editCurrent&&quiz[index]?.repair)quiz[index].repair.edited=true;$('checkedExam').checked=false;report('',false,'reviewStatus');menu() }
 let lastSource=null,lastPage;
 async function original(n){
   if(source && source===lastSource && lastPage===n)return;
@@ -263,7 +321,8 @@ function render(){
   if(!q){host.textContent='Chọn một câu hoặc thay đổi bộ lọc.';return}
   const rows=q.type==='tf'?q.statements:q.options;
   host.innerHTML=`<div class="editHead"><strong>Câu ${index+1} / ${quiz.length}</strong><select id="editType" aria-label="Dạng câu">${Object.keys(types).map(t=>opt(t,types[t],q.type===t)).join('')}</select><button id="deleteQuestion" aria-label="Xóa câu">Xóa</button></div>
-  <p id="issue" class="bad"></p>${q.warning?'<button class="link" id="approve">Đã kiểm tra lưu ý này</button>':''}
+  <p id="issue" class="bad"></p>
+  ${q.repair?`<details class="repairSource"><summary>Xem mã gốc của câu này · dòng ${q.repair.line}</summary><pre>${e(q.repair.raw)}</pre></details>`:''}${q.warning?'<button class="link" id="approve">Đã kiểm tra lưu ý này</button>':''}
   <div class="line2"><label>Phần<input data-k="section" value="${e(q.section)}"></label><label>Số câu gốc<input data-k="number" value="${e(q.number)}"></label></div>
   <label>Nội dung<textarea data-k="question" rows="3">${e(q.question)}</textarea></label>
   ${q.figure?`<img class="crop" alt="Hình đính kèm" src="${e(q.figure)}"><button id="removeImage">Gỡ hình</button>`:''}
@@ -278,10 +337,12 @@ function render(){
   const active=$('questionList').querySelector('[aria-pressed=true]');if(active){const p=active.parentElement;if(active.offsetTop<p.scrollTop||active.offsetTop+active.offsetHeight>p.scrollTop+p.clientHeight)p.scrollTop=active.offsetTop}
   $('editType').onchange=ev=>{
     if(!confirm('Đổi dạng câu và nhập lại đáp án cho câu này?')){ev.target.value=q.type;return}
-    quiz[index]=ExamReader.normal({...q,type:ev.target.value,statements:rows,options:rows,correct:-1,answer:'',answers:[]},index);changed();render();
+    const next=ExamReader.normal({...q,type:ev.target.value,statements:rows,options:rows,correct:-1,answer:'',answers:[]},index);
+    if(q.repair)next.repair=q.repair;
+    quiz[index]=next;changed();render();
   };
-  if($('approve'))$('approve').onclick=()=>{delete q.warning;changed();render()};
-  $('deleteQuestion').onclick=()=>{if(confirm('Bỏ câu này khỏi đề?')){quiz.splice(index,1);index=Math.min(index,quiz.length-1);$('scanFilter').value='all';changed();render()}};
+  if($('approve'))$('approve').onclick=()=>{delete q.warning;delete q.repair;changed();render()};
+  $('deleteQuestion').onclick=()=>{if(confirm('Bỏ câu này khỏi đề?')){quiz.splice(index,1);index=Math.min(index,quiz.length-1);$('scanFilter').value='all';changed(false);render()}};
   if($('removeImage'))$('removeImage').onclick=()=>{delete q.figure;changed();render()};
   $('attach').onchange=async ev=>{const f=ev.target.files[0];if(!f)return;try{q.figure=ExamSource.figure(await ExamSource.image(f));changed();render()}catch{report('Không đọc được ảnh.',true,'reviewStatus')}};
   if(rows){
@@ -306,12 +367,12 @@ $('newQuestion').onclick=()=>{index=Math.max(0,index+1);quiz.splice(index,0,Exam
 
 $('saveBank').onclick=()=>{
   const title=$('scanTitle').value.trim(),grade=$('scanGrade').value;
-  const fail=msg=>report(msg,true,'reviewStatus');
-  if(!title||!grade||!quiz.length)return fail('Cần tên đề, khối lớp và ít nhất một câu.');
+  const fail=msg=>{report(msg,true,'reviewStatus');if(!title||!grade){const el=!title?$('scanTitle'):$('scanGrade');el.focus();report(msg,true,'summary')}};
+  if(!title||!grade||!quiz.length)return fail(!title?'Nhập tên đề trước khi lưu.':!grade?'Chọn khối lớp trước khi lưu.':'Hãy thêm ít nhất một câu.');
   const bad=quiz.findIndex(q=>ExamReader.errors(q).length);
   if(bad>=0){index=bad;$('scanFilter').value='needs';render();$('editQuestion').scrollIntoView({block:'center'});return fail('Hãy sửa các câu cần kiểm tra trước khi lưu.')}
   if(!$('checkedExam').checked)return fail('Hãy xác nhận bạn đã đối chiếu đề.');
-  const questions=quiz.map(({page,box,warning,...q})=>q);
+  const questions=quiz.map(({page,box,warning,repair,...q})=>q);
   const bank=loadExamBank(),id=editId||'scan_'+Date.now();
   const exam={id,title,grade,createdAt:new Date().toLocaleDateString('vi-VN'),questions,imported:true};
   $('ebFilterGrade').value='all';$('ebSearchInput').value='';
@@ -326,7 +387,7 @@ $('toPush').onclick=()=>{switchTab('exambank');openExamBankPreview(saved)};
 window.editSavedExam=id=>{
   const item=loadExamBank().find(x=>x.id===id);if(!item?.questions?.length)return;
   if(draft&&!confirm('Đóng bản nháp hiện tại để sửa đề đã lưu?'))return;
-  clearSource();editId=id;quiz=item.questions.map(ExamReader.normal);$('scanTitle').value=item.title;$('scanGrade').value=item.grade;
+  clearSource();reviewChanged=true;editId=id;quiz=item.questions.map(ExamReader.normal);$('scanTitle').value=item.title;$('scanGrade').value=item.grade;
   $('checkedExam').checked=false;$('scanFilter').value='all';report('',false,'reviewStatus');switchTab('scan');draft=true;step(2);render();
 };
 })();
